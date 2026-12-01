@@ -1,0 +1,30 @@
+# Entornos virtuales y cachés de Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Control de versiones
+.git/
+.gitignore
+
+# Secretos: se inyectan como variables de entorno en tiempo de ejecución (INV-10)
+.env
+.env.*
+
+# Tests y bases locales/temporales (la base vectorial se genera en el build)
+tests/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+chroma_db/
+
+# Docker, editores y sistema operativo
+Dockerfile
+.dockerignore
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

@@ -422,7 +422,7 @@ Alcance: el `PROFESIONAL` ve solo las suyas; el `ADMIN` ve las globales y por pr
 | D-12 | ¿El webhook saliente (INV-07) se firma o autentica (p. ej. HMAC)? | **Abierta.** Por defecto sin firma; el cuerpo solo lleva ids, sin datos de contacto |
 | D-13 | `audit_logs.prompt` puede contener datos personales: ¿retención y quién puede leerlo? | **Parcial.** Lectura por `GET /api/audit-logs` (últimas 20, sin autenticación en esta fase). Retención y control de acceso siguen abiertos; no desplegar fuera de un entorno local sin resolverlos |
 | D-14 | ¿Cómo se autentica el webhook entrante y cómo se vincula `remitente` con un paciente? | **Abierta.** Hoy no se autentica y `remitente` no otorga identidad: no se puede cancelar; sí reservar nombrando a un paciente, igual que en `/api/chat` sin `cliente_id` |
-| D-15 | Persistencia de `turnos.db` y `chroma_db/` en la nube: el disco de un contenedor es efímero y se pierde en cada redeploy (choca con INV-03) | **Resuelta (dirección):** `TURNOS_DB` y `CHROMA_PATH` apuntan por defecto a un único directorio de datos (`/data`) pensado para montarse como volumen. El montaje real (volúmenes con Docker Compose) se implementa en una clase posterior; hasta entonces el contenedor es solo de demostración y sus datos son efímeros |
+| D-15 | Persistencia de `turnos.db` y `chroma_db/` en la nube: el disco de un contenedor es efímero y se pierde en cada redeploy (choca con INV-03) | **Resuelta (dirección):** en esta clase los datos viven en `/app` (`turnos.db` y `chroma_db/` precargada en el build) y son efímeros. Apuntar `TURNOS_DB` y `CHROMA_PATH` a un volumen (Docker Compose) se implementa en una clase posterior; hasta entonces el contenedor es solo de demostración |
 | D-16 | Con ChromaDB y SQLite en proceso, ¿cuántos procesos/réplicas se admiten? | **Resuelta:** un solo proceso y una sola réplica (SQLite local y `PersistentClient` no admiten escritores concurrentes entre instancias) |
 | D-17 | El modelo de embeddings por defecto de ChromaDB (D-08) se descarga en la primera ejecución | **Resuelta:** se precarga al construir la imagen, para que el arranque no dependa de la red |
 
@@ -444,7 +444,7 @@ Alcance: el `PROFESIONAL` ve solo las suyas; el `ADMIN` ve las globales y por pr
 | INV-07 | `webhooks.py`; `main.programar_notificacion`, `main.procesar_webhook_externo` | Criterios 19, 20, 21 (§16.4) |
 | INV-08 | `agent.ejecutar_agente` | Criterios 22, 23 (§16.4) |
 | INV-09 | `main.registrar_auditoria`; `agent.ejecutar_agente`; `GET /api/audit-logs` | Criterios 24, 25 (§16.4) |
-| INV-10 | `Dockerfile`, `.dockerignore`, `main.py` (`GET /health`), `prototipo-turnos.html` (origen relativo) — por generar | Criterios 26 a 31 (§17.4) |
+| INV-10 | `Dockerfile`, `.dockerignore`, `main.py` (`GET /health`), `prototipo-turnos.html` (`API_URL`) | Criterios 26 a 31 (§17.4) |
 
 ---
 
@@ -738,14 +738,14 @@ Define cómo se empaqueta y se ejecuta el sistema fuera de la máquina de desarr
 **Imagen**
 - La aplicación completa (backend FastAPI, frontend `prototipo-turnos.html`, SQLite y base vectorial ChromaDB) DEBE empaquetarse en **una sola** imagen Docker reproducible, basada en `python:3.11-slim`.
 - La construcción DEBE ser reproducible: el mismo código fuente y el mismo `requirements.txt` producen la misma imagen funcional, sin pasos manuales.
-- La imagen NO DEBE contener secretos, el archivo `.env`, bases de datos con datos reales (`turnos.db`, `chroma_db/`), el entorno virtual ni caché de tests.
+- La imagen NO DEBE contener secretos, el archivo `.env`, bases de datos locales copiadas del host (`turnos.db`, `chroma_db/`), el entorno virtual ni caché de tests. La única excepción es la base vectorial inicial que el propio `docker build` genera con `ingestar_conocimiento.py` a partir de `politicas_consultorio.md` (que además deja descargado el modelo de embeddings, D-17).
 
 **Configuración por entorno**
 - Ningún secreto (`ANTHROPIC_API_KEY`, `WEBHOOK_NOTIFY_URL`) ni puerto fijo PUEDE estar escrito en el código fuente, en el `Dockerfile` ni en la imagen. Todo se lee de variables de entorno **en tiempo de ejecución**.
 - El servidor DEBE escuchar en `0.0.0.0` sobre el puerto indicado por la variable `PORT`; si no está definida, usa `8000`.
 - `ANTHROPIC_API_KEY` ausente NO DEBE impedir el arranque: el agente responde `503 AGENT_UNAVAILABLE` (§15.3) y el resto del sistema funciona.
 - Conciliación con §16.3: el archivo `.env` queda excluido de la imagen, por lo que en el contenedor `WEBHOOK_NOTIFY_URL` se lee del entorno. La regla de §16.3 (si existe `.env`, manda sobre el entorno) no cambia para desarrollo local.
-- Las rutas de datos (`TURNOS_DB`, `CHROMA_PATH`) DEBEN ser configurables por entorno y su valor por defecto en el contenedor DEBE apuntar a un directorio de datos montable como volumen (ver D-15).
+- Las rutas de datos (`TURNOS_DB`, `CHROMA_PATH`) DEBEN ser configurables por entorno (ver D-15).
 
 **Unificación de origen**
 - FastAPI DEBE servir la interfaz web en `GET /` (§17.3), de modo que frontend y API compartan origen.
@@ -761,7 +761,7 @@ Define cómo se empaqueta y se ejecuta el sistema fuera de la máquina de desarr
 | Endpoint | Respuesta `200` | Notas |
 |---|---|---|
 | `GET /` | HTML de `prototipo-turnos.html` | Ya existe; INV-10 lo vuelve obligatorio. |
-| `GET /health` | `{"status": "ok"}` | Sin autenticación ni parámetros. Es **liveness**: confirma que el proceso responde y que SQLite es accesible. NO DEBE depender de `ANTHROPIC_API_KEY`, de `WEBHOOK_NOTIFY_URL` ni de ningún servicio externo. Si SQLite no es accesible responde `503` con `{"status": "error"}`. |
+| `GET /health` | `{"status": "ok", "service": "turnos-agente-ia", "version": "clase8"}` | Sin autenticación ni parámetros. Es **liveness**: confirma que el proceso responde. NO DEBE depender de `ANTHROPIC_API_KEY`, de `WEBHOOK_NOTIFY_URL`, de SQLite ni de ningún servicio externo. |
 
 `GET /health` NO DEBE auditarse en `audit_logs` (INV-09 aplica solo a ejecuciones del agente) ni exponer datos de dominio, versiones o rutas.
 
@@ -771,10 +771,10 @@ Define cómo se empaqueta y se ejecuta el sistema fuera de la máquina de desarr
 27. **Sin secretos en la imagen (INV-10)**: *Dado* la imagen construida, *cuando* se inspecciona su contenido y sus capas, *entonces* no contiene `.env`, claves, `turnos.db` ni `chroma_db/`, y ni el `Dockerfile` ni el código fijan `ANTHROPIC_API_KEY`, `WEBHOOK_NOTIFY_URL` o un puerto.
 28. **Puerto dinámico (INV-10)**: *Dado* `PORT=9090`, *cuando* arranca el contenedor, *entonces* responde en `0.0.0.0:9090`; sin `PORT`, responde en `8000`.
 29. **Interfaz en la raíz (INV-10)**: *Dado* el contenedor en ejecución, *cuando* se hace `GET /`, *entonces* devuelve la interfaz web y esta consume la API del mismo origen, bajo cualquier host y puerto.
-30. **Health (INV-10)**: *Dado* el contenedor sin `ANTHROPIC_API_KEY`, *cuando* se hace `GET /health`, *entonces* responde `200` con `{"status": "ok"}`.
+30. **Health (INV-10)**: *Dado* el contenedor sin `ANTHROPIC_API_KEY`, *cuando* se hace `GET /health`, *entonces* responde `200` con `{"status": "ok", "service": "turnos-agente-ia", "version": "clase8"}`.
 31. **Configuración en ejecución (INV-10)**: *Dado* el contenedor iniciado con `ANTHROPIC_API_KEY` y `WEBHOOK_NOTIFY_URL` pasadas como variables de entorno, *cuando* se usa el agente y se crea un turno, *entonces* el agente responde y el webhook se envía al destino configurado, sin reconstruir la imagen.
 
 ### 17.5 Efecto sobre secciones anteriores
 
-- §14.1: el chequeo "El HTML usa el puerto del backend" DEBE reemplazarse por "el HTML usa rutas relativas al origen" al implementar INV-10; es un cambio de test, no de contrato.
+- §14.1: el chequeo "El HTML usa el puerto del backend" pasa a ser "el HTML usa el origen que lo sirve" (`API_URL` vacío salvo `file://`); es un cambio de test, no de contrato.
 - §11.4: CORS sigue habilitado; con origen unificado deja de ser necesario para el uso normal, pero se mantiene para desarrollo desde `file://`.

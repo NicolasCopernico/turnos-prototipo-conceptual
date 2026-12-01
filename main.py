@@ -543,6 +543,12 @@ def servir_frontend() -> FileResponse:
     return FileResponse(Path(__file__).parent / "prototipo-turnos.html", media_type="text/html")
 
 
+@app.get("/health", tags=["Plataforma"], summary="Liveness para plataformas cloud")
+def health() -> dict[str, str]:
+    """INV-10: confirma que el proceso responde. No depende de la API key ni de servicios externos."""
+    return {"status": "ok", "service": "turnos-agente-ia", "version": "clase8"}
+
+
 @app.get(
     "/api/turnos",
     response_model=list[TurnoOut],

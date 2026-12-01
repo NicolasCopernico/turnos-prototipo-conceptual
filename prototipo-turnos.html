@@ -30,7 +30,7 @@ const { useState, useRef, useMemo, useEffect, createContext, useContext } = Reac
 
 /* ============================ 1. CONFIG ============================ */
 const CONFIG = { CANCEL_WINDOW_H: 2, MIN_LEAD_H: 1, HORIZON_DAYS: 60, GRID_MIN: 15 };
-const API_URL = 'http://localhost:8000';
+const API_URL = location.protocol === 'file:' ? 'http://localhost:8000' : '';  // INV-10: mismo origen que sirve la página
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 
 /* ============================ 2. TIEMPO ============================ */
@@ -1259,7 +1259,7 @@ function MonitorAuditoria({ recargar }) {
           <button className={btnPrimary} type="submit" disabled={busy || !texto.trim()}>Simular Mensaje Entrante (Webhook)</button>
         </form>
         {msg && <Notice tone={msg.ok ? 'ok' : 'error'} icon={msg.ok ? 'check' : 'alert'}>{msg.text}</Notice>}
-        {fallo && <Notice tone="error" icon="alert">No se pudo leer la auditoría desde {API_URL}.</Notice>}
+        {fallo && <Notice tone="error" icon="alert">No se pudo leer la auditoría desde {API_URL || 'este servidor'}.</Notice>}
         <div className="max-h-80 overflow-auto">
           <table className="w-full text-xs">
             <thead><tr className={`text-left ${muted}`}><th className="py-1 pr-3">Cuándo</th><th className="pr-3">Origen</th><th className="pr-3">Pasos</th><th className="pr-3">Latencia</th><th>Estado</th></tr></thead>

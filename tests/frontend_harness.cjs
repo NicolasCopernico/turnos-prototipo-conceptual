@@ -17,7 +17,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'prototipo-turnos.html')
 const ini = html.findIndex((l) => l.includes('1. CONFIG'));
 const fin = html.findIndex((l) => l.includes('5. UI COMPARTIDA'));
 if (ini < 0 || fin < 0) throw new Error('No se encontraron las secciones del frontend');
-const apiLine = /^const API_URL = '[^']*';$/;
+const apiLine = /^const API_URL = .*;/;
 const fuente = html.slice(ini, fin).map((l) => (apiLine.test(l) ? `const API_URL = ${JSON.stringify(backend)};` : l)).join('\n');
 if (!fuente.includes(JSON.stringify(backend))) throw new Error('No se pudo apuntar API_URL al backend de prueba');
 
