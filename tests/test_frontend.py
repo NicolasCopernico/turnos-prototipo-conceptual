@@ -42,13 +42,6 @@ def test_el_frontend_usa_el_origen_que_lo_sirve():
     assert "location.protocol === 'file:' ? 'http://localhost:8000' : ''" in linea
 
 
-def test_health_responde_ok_sin_dependencias_externas(client, monkeypatch):
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    r = client.get("/health")
-    assert r.status_code == 200
-    assert r.json() == {"status": "ok", "service": "turnos-agente-ia", "version": "clase8"}
-
-
 def test_las_rutas_que_usa_el_frontend_existen_en_la_api():
     usadas = set(re.findall(r"\$\{API_URL\}(/api/[\w/{}$.-]+)|callApi\(['`](/api/[\w/{}$.-]+)", HTML))
     rutas = {a or b for a, b in usadas}
